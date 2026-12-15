@@ -59,9 +59,9 @@ static void offer(const Cfg *c, const double K[4], Res *res, int stage, double n
 
 /* out: [0] mean stage cost, [1] failed (0/1), [2] updates applied,
    delays[]: sample-to-actuation delay of each applied update */
-void run(const Cfg *c, const double *Ad, const double *Bd, const double *K,
+static void run_impl(const Cfg *c, const double *Ad, const double *Bd, const double *K,
          const double *Q, double R, uint64_t seed, double *out,
-         double *delays, int max_delays){
+         double *delays, int max_delays, double *trace, int stride){
   s = seed*0x9E3779B97F4A7C15ULL + 1; for(int i=0;i<10;i++) unif();
   double x[4] = {0,0,c->th0,0}, u = 0, J = 0, next_sample = 0;
   Res res[4]; memset(res,0,sizeof res);
@@ -69,6 +69,7 @@ void run(const Cfg *c, const double *Ad, const double *Bd, const double *K,
   int n = (int)(c->T/c->dt + 0.5), applied = 0, failed = 0, k;
   for (k=0;k<n;k++){
     double t = k*c->dt;
+    if (trace && k % stride == 0) trace[k / stride] = x[2];   /* pole angle, for the time-trace figure */
     if (t + 1e-9 >= next_sample){ offer(c,K,res,SIGN,t,t,x,0); next_sample += c->h; }
     for (int pass=0;pass<NSTAGE;pass++){          /* allow zero-delay chains */
       int moved = 0;
@@ -97,4 +98,18 @@ void run(const Cfg *c, const double *Ad, const double *Bd, const double *K,
     if (fabs(x[2])>c->th_max || fabs(x[0])>c->x_max){ failed=1; k++; break; }
   }
   out[0]=J/k; out[1]=failed; out[2]=applied; out[3]=k*c->dt;
+}
+
+/* Normal entry point: unchanged behavior, so all earlier results stay identical. */
+void run(const Cfg *c, const double *Ad, const double *Bd, const double *K,
+         const double *Q, double R, uint64_t seed, double *out,
+         double *delays, int max_delays){
+  run_impl(c,Ad,Bd,K,Q,R,seed,out,delays,max_delays,0,1);
+}
+
+/* Same run, but also records the pole angle every `stride` steps into `trace`. */
+void run_trace(const Cfg *c, const double *Ad, const double *Bd, const double *K,
+         const double *Q, double R, uint64_t seed, double *out,
+         double *delays, int max_delays, double *trace, int stride){
+  run_impl(c,Ad,Bd,K,Q,R,seed,out,delays,max_delays,trace,stride);
 }

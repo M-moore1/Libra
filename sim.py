@@ -4,11 +4,15 @@ import numpy as np
 from scipy.linalg import expm, solve_discrete_are
 from profiles import PROFILES, LINKS, CLOCK_HZ, DATA_BYTES
 
-# --- Build and load the C engine (recompiles if core.c changed) ---
+# --- Build and load the C engine
+import sys
 HERE = pathlib.Path(__file__).parent
-LIB = HERE / "core.so"
+WIN = sys.platform == "win32"
+LIB = HERE / ("core.dll" if WIN else "core.so")
 if not LIB.exists() or LIB.stat().st_mtime < (HERE / "core.c").stat().st_mtime:
-    subprocess.run(["gcc", "-O3", "-shared", "-fPIC", str(HERE / "core.c"), "-o", str(LIB), "-lm"], check=True)
+    cmd = ["gcc", "-O3", "-shared", str(HERE / "core.c"), "-o", str(LIB), "-lm"]
+    cmd += ["-static"] if WIN else ["-fPIC"]
+    subprocess.run(cmd, check=True)
 lib = C.CDLL(str(LIB))
 
 # --- Config struct: must match the field order of Cfg in core.c exactly ---
